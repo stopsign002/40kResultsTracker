@@ -130,4 +130,4 @@ rung, keep the same rule — no client-supplied mode flag decides scoring.
 
 ## Guest adoption
 
-`adopt-guest.js` now exists (it was the "notable absence" the earlier docs flagged). `promoteAllGuests` is the bulk fix for the "user created after their first guest game" case — it creates inactive accounts for unmatched guests, links the rest, relinks their `game_players` rows, and copies each guest's `banner_first_seen` row (preserving `first_seen_at` + anchors) so the Theatre of War doesn't reshape. Triggered by an admin button, not on boot. The per-game manual workaround in CLAUDE.md pitfall #8 still works for one-offs.
+`adopt-guest.js` promotes guests to accounts. `promoteAllGuests` is the bulk fix for the "user created after their first guest game" case — it creates inactive accounts for unmatched guests, links the rest, relinks their `game_players` rows, and copies each guest's `banner_first_seen` row (preserving `first_seen_at` + anchors) so the Theatre of War doesn't reshape. Triggered by an admin button, not on boot. The per-game manual workaround in CLAUDE.md pitfall #8 still works for one-offs.

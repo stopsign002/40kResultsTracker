@@ -36,7 +36,7 @@ Rankings and Admin sections are **admin-only**. There is no public sign-up.
 - **Seasons** — an admin can close the current Theatre of War and open a new one with a fresh map seed; archived seasons stay browsable from the season picker and render with their own continent
 - **Live updates** — the games list refreshes itself when someone else saves a game (Server-Sent Events), and a new game fires a notification email through the shared `mailer` service
 - **Rankings** (admin-only) — a private Glicko-2 / whole-history rating leaderboard, a rating-history chart, and a balanced matchmaker that pairs whoever's present into close games
-- **Admin tab** — only visible to admins; create users, set army names, promote/demote, deactivate, reset passwords, hide **or hard-delete** games, promote guests to accounts, read the audit log, start a new season
+- **Admin tab** — only visible to admins; create users, set army names, promote/demote, deactivate, reset passwords, hide or delete games (deletes go to the recycle bin, restorable), promote guests to accounts, read the audit log, start a new season
 
 ---
 
@@ -136,9 +136,9 @@ Open any game from the **Games** list and click **Edit** in the header. Any logg
 Admin only. Open the game and click **Hide from stats**. The game stays in the list (with a "Hidden" pill) but is excluded from every stats endpoint and from the war map. Click again to unhide.
 
 There is also an admin-only **Delete** button (with a confirmation) for a game
-that should never have existed. It's a hard delete — rounds, secondaries,
-challengers and photo files go with it. Hiding is the normal move; results are
-meant to be permanent.
+that should never have existed. Deleting moves the game to the recycle bin
+(Admin → Deleted Items), where an admin can restore or permanently purge it; photo files stay on disk
+so a restore keeps its pictures. Hiding is the normal move; results are meant to be permanent.
 
 ### Setting your army name
 
@@ -188,41 +188,39 @@ Most cells click through to a pre-filtered games list.
 ### Stack
 
 - **Backend:** Node 22 (alpine) + Express 4 + Postgres 17, all in Docker
-- **Frontend:** Vanilla HTML/CSS/JS — no build step, no framework, no bundler. Chart.js + `chartjs-adapter-date-fns` loaded from CDN.
+- **Frontend:** Vanilla HTML/CSS/JS — no build step, no framework, no bundler. Chart.js + `chartjs-adapter-date-fns` vendored in `app/vendor/`.
 - **Auth:** `bcrypt` + `express-session` + `connect-pg-simple` (Postgres-backed sessions); login rate-limited via `express-rate-limit`
 - **Live updates:** Server-Sent Events (`GET /api/events`) — no websocket, no polling
 - **Mail:** new-game notifications POST to the shared `mailer` service on the `web` network (`MAILER_URL` / `MAILER_TOKEN`); if either is unset, notifications are silently skipped
-- **Reverse proxy:** Caddy 2 (handled by base infra; this repo only ships a `caddy.example` snippet). The live fragment is `~/sites/base/conf.d/40k.caddy`; it also serves `/uploads/*` off disk and gives `/api/events` `flush_interval -1` so SSE isn't buffered
+- **Reverse proxy:** Caddy 2 (handled by base infra; the vhost lives only in `~/sites/base/conf.d/40k.caddy`, there is no copy in this repo); it also serves `/uploads/*` off disk and gives `/api/events` `flush_interval -1` so SSE isn't buffered
 
 ### Design philosophy
 
-- Match `yetanotherarmybuilder` styling exactly (same CSS variables copied verbatim — see `app/css/style.css` and the "Critical invariants" section of `CLAUDE.md`)
+- Match `yetanotherarmybuilder` styling exactly (same CSS variables copied verbatim — see `app/css/style.css` and the invariants table in `CLAUDE.md`)
 - Server enforcement is the source of truth for permissions; client-side gating is UX only
 - Schema and seed data are idempotent and run on every container start (`CREATE TABLE IF NOT EXISTS`, `ON CONFLICT DO NOTHING`, guarded `ALTER TABLE`)
 - No frameworks: views build DOM via the `el(tag, attrs, children)` helper in `app/js/components.js`. New code should match this pattern.
 - Reads are public, writes are authenticated. Don't add a `requireAuth` to a read route without meaning it — the whole point is that a friend can be sent a link.
-- No public signup. Hiding a game is the normal way to remove it from the record; the admin hard-delete exists as an escape hatch, not a workflow.
+- No public signup. Hiding a game is the normal way to remove it from the record; the admin delete (recycle bin) exists as an escape hatch, not a workflow.
 
 ### File map (top level)
 
 ```
 40kResultsTracker/
 ├── README.md             ← you are here
-├── CLAUDE.md             auto-loaded reference for Claude Code sessions; also the
-│                         most thorough developer doc (architecture, API surface,
-│                         schema, recipes, invariants, pitfalls)
+├── CLAUDE.md             auto-loaded orientation for Claude Code sessions (short)
+├── docs/                 architecture, API, schema, recipes, pitfalls, decisions
 ├── DEPLOY.md             server install + ongoing maintenance (read this if you're
 │                         setting up a new deploy or recovering after an outage)
 ├── docker-compose.yml    defines the 40k-api service on the shared 'web' network
-├── caddy.example         drop into ~/sites/base/conf.d/40k.caddy on the host
 ├── .env.example          9 vars; copy to .env on the server (chmod 600)
-├── scripts/              backup.sh — optional per-site pg_dump snapshot
-├── api/                  Node + Express backend (see CLAUDE.md "Backend architecture")
+├── scripts/              test runners + build-mission-cards.py (see scripts/README.md)
+├── api/                  Node + Express backend (see docs/ARCHITECTURE.md)
 │                         incl. api/test/ — `npm test` (node:test, no framework)
 └── app/                  Static frontend served by Caddy from /srv (no build step)
 ```
 
-For the full file-by-file breakdown, see [`CLAUDE.md`](./CLAUDE.md#repo-layout).
+For the file-by-file breakdown, see the per-directory READMEs and [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md).
 
 ### Day-to-day deploy
 
@@ -259,7 +257,7 @@ See [`DEPLOY.md`](./DEPLOY.md). Roughly: clone, create the per-site Postgres use
 This codebase is consciously framework-free, so local dev mostly means:
 - Run a Postgres instance and set `DATABASE_URL` in `.env`
 - `cd api && npm install && node server.js`
-- Open `app/index.html` directly via a static server pointed at `app/`, OR run a one-shot Caddy locally with the same proxy config as `caddy.example`
+- Open `app/index.html` directly via a static server pointed at `app/`, OR run a one-shot Caddy locally with a proxy config like the live `~/sites/base/conf.d/40k.caddy`
 
 Tests are plain `node:test`, no framework and no DB required — they cover the
 pure helpers (`game-scoring`, `glicko2`, `whr`, `ratings`, `game-filter`):
@@ -284,7 +282,7 @@ Everything above that line (routes, SQL, views) is still verified by hand.
 
 ### Adding things
 
-The recipes in [`CLAUDE.md`](./CLAUDE.md#how-to-add-things-recipes) cover:
+The recipes in [`docs/RECIPES.md`](./docs/RECIPES.md) cover:
 - A new mission pack (and its primaries / deployments / mission rules / secondaries / Secret Missions)
 - A new secondary or challenger card
 - A new faction (and its detachments + war-map home + lore colour)
@@ -307,7 +305,7 @@ These will silently break production if changed:
 - Bootstrap admin only on first run when the users table is empty
 - camelCase frontend payload ↔ snake_case DB columns (conversion at the boundary)
 
-Full rationale for each is in [`CLAUDE.md`](./CLAUDE.md#critical-invariants--do-not-touch-without-thinking).
+Full rationale for each is in [`CLAUDE.md`](./CLAUDE.md) (invariants table).
 
 ### Permissions
 
@@ -319,7 +317,7 @@ Full rationale for each is in [`CLAUDE.md`](./CLAUDE.md#critical-invariants--do-
 | Delete a photo | – | own only | ✓ |
 | Set own army name / change own password | – | ✓ | ✓ |
 | Hide game from stats | – | – | ✓ |
-| Delete a game (hard) | – | – | ✓ |
+| Delete a game (to recycle bin) | – | – | ✓ |
 | Manage users (create / set army name / reset password / promote / deactivate) | – | – | ✓ |
 | Promote guests to accounts | – | – | ✓ |
 | Start a new season | – | – | ✓ |
@@ -332,11 +330,21 @@ Server enforcement lives in `api/lib/auth.js` middleware (`requireAuth` / `requi
 
 ### Where to learn more
 
-- **`CLAUDE.md`** — the densest and most current reference for everything: architecture, API surface (51 endpoints in `routes/*.js`, plus `/health`), DB schema, common pitfalls, recipes
+- **`CLAUDE.md`** — short orientation: invariants, rules, doc map, dependencies
+- **`docs/`** — architecture, API and schema reference, pitfalls, recipes, live tracker, security, decisions
 - **Per-directory `README.md`s** — `api/`, `api/lib/`, `api/routes/`, `api/db/`, `api/test/`, `app/`, `app/js/`, `app/js/views/`, `scripts/`. The closest README wins on module-internal detail
 - **`DEPLOY.md`** — infra and bring-up
 - **Git log** — `git log --oneline -- path/to/file` answers "when did this change and why?"
 - **Live YAAB CSS** — https://github.com/stopsign002/yetanotherarmybuilder for styling reference; this repo deliberately mirrors it
+
+### Known limitations
+
+- Desktop-first outside the live tracker (`/play`) and Stats, which have mobile passes
+- No CSV/JSON export
+- `/games` reads and `/uploads/*` photos are public: don't put anything in a note or photo you wouldn't post publicly
+- Two registered users with the same display name would make `resolvePlayerIdentities` link typed names ambiguously; names are unique today
+- The war-map time slider re-fetches `/stats/warmap` per checkpoint and re-tessellates client-side, so scrubbing a long season is CPU-heavy
+- No browser-level tests (no DOM, Chart.js or canvas coverage); the war map has none
 
 ### Reporting bugs
 

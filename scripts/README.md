@@ -1,9 +1,8 @@
 # `scripts/` — host-side scripts
 
-Small utilities run on the production host, not inside the container. Three
-kinds live here: the backup snapshot, the two test runners (which shell out to
-`docker run`, which is why they're host-side rather than `npm` scripts), and the
-mission-card data build.
+Small utilities run on the production host, not inside the container. Two
+kinds live here: the two test runners (which shell out to `docker run`, which is
+why they are host-side rather than `npm` scripts) and the mission-card data build.
 
 ## `test-unit.sh` — pure unit tests
 
@@ -113,70 +112,6 @@ directly (there is no `node` on this box outside containers).
 serves it as a static asset off disk and never talks to GitHub. Re-run this when
 GW publishes a new mission pack; nothing is scheduled, because the deck changes
 about once a year.
-
-## `backup.sh`
-
-Postgres dump of `40k_db`. Writes `~/sites/backups/40k_db_<YYYY-MM-DD>.sql.gz`
-and prunes its own files older than 30 days. Verifies the gzip is non-empty and
-intact (`gzip -t`) before pruning; exits non-zero on dump failure so cron emails
-the operator.
-
-**This is an optional extra, not the thing protecting the database.** That's
-`~/sites/base/backup.sh`, which `pg_dumpall`s the whole instance nightly and
-ships it to Backblaze B2 — `40k_db` is already in there. This script is for a
-40k-only dump before a risky migration. See `DEPLOY.md` "Backups".
-
-### Tunables (env vars)
-
-| Var | Default | Purpose |
-|---|---|---|
-| `BACKUP_DIR` | `~/sites/backups` | where snapshots land |
-| `RETAIN_DAYS` | `30` | keep this many days of snapshots |
-| `DB_NAME` | `40k_db` | database to dump |
-| `PG_CONTAINER` | `postgres` | name of the running Postgres container |
-
-### Known warts (flagged by a security audit; script deliberately unchanged)
-
-- **No `umask` / `chmod`.** The host's `~/sites/base/backup.sh` sets `umask 077`
-  and `chmod 600`s its output; this one doesn't, so its dumps land at the default
-  `0664` in the *same shared directory* as the 0600 ones. A full-database dump is
-  as sensitive as the database.
-- **The cron time this file used to suggest collides.** Both this README and
-  `DEPLOY.md` recommended `15 3 * * *` — exactly when `~/sites/base/backup.sh`
-  runs. Two concurrent `pg_dump`s against one Postgres, every night. Both now say
-  03:45; check `crontab -l` if you installed it from an older copy.
-- **The host pruner never sees these files.** `~/sites/base/backup.sh` prunes
-  `pg_all_*.sql.gz` and `config_*.tar.gz` only, so a `40k_db_*.sql.gz` is cleaned
-  up **only** by a later run of this script. Run it once by hand and that file
-  sits in `~/sites/backups` forever.
-
-### Install (if you want it on a schedule anyway)
-
-```bash
-chmod +x ~/sites/sites/40kResultsTracker/scripts/backup.sh
-mkdir -p ~/sites/backups
-
-# NOT 03:15 — that's ~/sites/base/backup.sh. 03:45 keeps them apart.
-( crontab -l 2>/dev/null
-  echo "45 3 * * * bash ~/sites/sites/40kResultsTracker/scripts/backup.sh >> ~/sites/backups/40k.log 2>&1"
-) | crontab -
-```
-
-### Manual one-off
-
-```bash
-bash ~/sites/sites/40kResultsTracker/scripts/backup.sh
-```
-
-### Restore
-
-```bash
-gunzip -c ~/sites/backups/40k_db_<date>.sql.gz \
-  | docker exec -i postgres psql -U postgres -d 40k_db
-```
-
-Most of this also lives in `DEPLOY.md` "Backups"; this README is the
-nearer-to-the-script pointer.
 
 ## Adding a new maintenance script
 

@@ -42,7 +42,7 @@ unauthenticated, via `POST /auth/login` with a non-string password.
 cd api
 npm install                # one-time
 npm start                  # node server.js
-npm test                   # node --test test/*.test.js  (156 unit cases, no DB, <2s)
+npm test                   # node --test test/*.test.js  (unit suite, no DB, <2s)
 npm run typecheck          # tsc -p tsconfig.json (no emit)
 ```
 
@@ -50,8 +50,8 @@ From the **repo root** (both run in a `node:22-alpine` container, so nothing has
 to be installed on the host):
 
 ```bash
-scripts/test-unit.sh                    # the 156 unit cases, --network none
-scripts/test-live.sh                    # the 122 integration cases, against the LIVE api + DB
+scripts/test-unit.sh                    # the unit suite, --network none
+scripts/test-live.sh                    # the integration suite, against the LIVE api + DB
 scripts/test-live.sh drafts-lifecycle   # one integration file
 ```
 
@@ -87,4 +87,4 @@ Set in `.env` at repo root (see `.env.example`):
 - `routes/README.md` to find an endpoint
 - `db/README.md` for migration patterns
 - `test/README.md` to add coverage
-- Repo-root `CLAUDE.md` for cross-cutting orientation
+- Repo-root `CLAUDE.md` for orientation, `docs/` for the long-form reference

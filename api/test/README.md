@@ -2,7 +2,7 @@
 
 Two suites, both on Node's built-in `node:test` runner, no framework:
 
-- **`test/*.test.js` — 202 unit cases.** Pure functions, no DB, no network, no
+- **`test/*.test.js` — the unit suite.** Pure functions, no DB, no network, no
   filesystem. Runs in under two seconds.
 - **`test/integration/*.test.js` — 166 cases.** Real HTTP against the running
   API and the **live** Postgres. Every row it creates belongs to a `zz_test_*`
@@ -17,8 +17,8 @@ cd api && npm test                    # node --test test/*.test.js
 node --test test/game-scoring.test.js # single file
 
 # from the repo root, in a node:22-alpine container
-scripts/test-unit.sh                  # the 202 unit cases, --network none
-scripts/test-live.sh                  # all 166 integration cases
+scripts/test-unit.sh                  # the unit suite, --network none
+scripts/test-live.sh                  # the whole integration suite
 scripts/test-live.sh drafts-lifecycle # one integration file
 ```
 
@@ -199,4 +199,4 @@ transaction, a photo file, anything with a `withTx` in it:
 - **Size-limit assertions need realistically-sized payloads.** The photo-upload
   tests passed against a 352-byte JPEG while every real photo 413'd, because the
   app-wide 256kb parser 413s before the route's own 12mb one is reached. See
-  CLAUDE.md pitfall #11.
+  docs/PITFALLS.md #11.

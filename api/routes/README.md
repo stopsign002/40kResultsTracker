@@ -2,7 +2,7 @@
 
 Each file exports a `Router()` mounted from `api/server.js`, always through
 `catchAsync(...)`. The full endpoint catalogue with payloads lives in repo-root
-`CLAUDE.md` "HTTP API reference"; this page is the navigator.
+`docs/API-AND-SCHEMA.md`; this page is the navigator.
 
 ## Modules at a glance
 
@@ -117,7 +117,7 @@ no id to point at.
   top-level handler already returns `'internal error'` for 5xx — let it.
 - **`auth.js` skips `router.use(requireAuth)`** because login and logout must work while logged out. Each route inside applies `requireAuth` inline where needed. Login also **type-checks** `username` and `password` (`typeof … !== 'string'` → 400): a non-string reached `bcrypt.compare`, which rejects, which used to take the process down. `last_login_at` is stamped fire-and-forget on success only, so a returning user on a live 30-day cookie doesn't refresh it.
 - **`/stats` is mounted twice** — once for `stats.js`, once for `warmap.js`. They share a prefix without collision because the paths inside don't overlap.
-- **SSE buffering**: `events.js` sets `X-Accel-Buffering: no` and `caddy.example` gives the `/api/events` handler `flush_interval -1`. Don't put `encode gzip` on the SSE handler — it would buffer the stream.
+- **SSE buffering**: `events.js` sets `X-Accel-Buffering: no` and the live `40k.caddy` gives the `/api/events` handler `flush_interval -1`. Don't put `encode gzip` on the SSE handler — it would buffer the stream.
 - **Rate limiting** lives in `server.js` (not in `auth.js`) so it applies before the route handler.
 - **Body-size limits are set in `server.js`, and order matters.** The app-wide
   `express.json({ limit: '256kb' })` runs *before* the routers, so a route-level
@@ -125,7 +125,7 @@ no id to point at.
   paths are therefore matched by `IMAGE_UPLOAD_PATH` and skipped by the global
   parser so they can parse themselves at 12mb. If you add another upload
   endpoint, add it to that pattern or it will silently reject anything over
-  256kb. See CLAUDE.md "Game photos → Body limits".
+  256kb. See docs/GAME-FEATURES.md "Game photos → Body limits".
 - **`drafts.js` writes are scoped, not just authenticated.** The draft *owner*
   may patch anything; an invited *opponent* may patch only `patch.players["1"]`
   — see `lib/README.md` "The draft patch shape". `PATCH /drafts/:id` takes a
@@ -179,7 +179,7 @@ import fooRoutes from './routes/foo.js';
 app.use('/foo', catchAsync(fooRoutes));
 ```
 
-Add a row to the HTTP API reference table in CLAUDE.md and update the endpoint count at the bottom:
+Add a row to the HTTP API reference table in docs/API-AND-SCHEMA.md and update the endpoint count at the bottom:
 
 ```bash
 grep -hE "router\.(get|post|put|patch|delete)\(" api/routes/*.js | wc -l
@@ -198,5 +198,5 @@ and will not notice a new hole on its own. See `test/README.md`.
 
 - For "where does endpoint X live": grep for the path here.
 - For "how do I write a new endpoint": copy the closest sibling.
-- For payload shapes: CLAUDE.md HTTP API reference + `api/types.js` JSDoc typedefs.
+- For payload shapes: docs/API-AND-SCHEMA.md + `api/types.js` JSDoc typedefs.
 - For request/response audit trail: `audit_log` table (admin → Audit Log panel).

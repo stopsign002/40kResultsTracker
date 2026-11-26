@@ -56,9 +56,9 @@ chmod 600 .env
 # Once a user exists in the DB, this env var is ignored on future restarts.
 grep ADMIN_PASSWORD .env
 
-# 4) Install Caddy snippet — but READ "Caddy config drift" below first.
-#    caddy.example is behind the live 40k.caddy in two ways that matter.
-cp caddy.example ~/sites/base/conf.d/40k.caddy
+# 4) Caddy vhost: ~/sites/base/conf.d/40k.caddy already exists and is the ONLY
+#    copy (this repo ships none). Edit it in place, never overwrite it.
+#    See "Caddy vhost" below. Reload after an edit:
 docker exec caddy caddy reload --config /etc/caddy/Caddyfile
 
 # 5) Bring up the API
@@ -84,16 +84,10 @@ git pull
 docker compose up -d --build
 ```
 
-## Caddy config drift ⚠
+## Caddy vhost
 
-The live `~/sites/base/conf.d/40k.caddy` has **two things `caddy.example` in this
-repo does not**. Copying the example over the live file silently regresses both,
-so treat the example as a starting skeleton, not a source of truth — or better,
-diff before you copy:
-
-```bash
-diff ~/sites/sites/40kResultsTracker/caddy.example ~/sites/base/conf.d/40k.caddy
-```
+`~/sites/base/conf.d/40k.caddy` is the **only** copy of this site's vhost; there is
+no example file in the repo, so never overwrite it. What in it is load-bearing:
 
 **1. `Cache-Control: no-cache` on the app files.**
 
@@ -103,13 +97,11 @@ header @nocache Cache-Control "no-cache"
 ```
 
 Inside the `handle { root * /srv/40kResultsTracker/app … }` block. Without it the
-app files carry only an ETag, so browsers apply **heuristic** freshness — a
-fraction of the file's age — and serve a stale copy **without revalidating**. This
-app is buildless and `index.html` has no `?v=` stamp on its script tags, so this
-header is the only thing keeping clients current after a deploy. It cost real
-debugging time: "the fix works in a private window but not in my normal browser,
-and a hard refresh doesn't help". Cost of the header is one 304 per file. Every
-other vhost on this box already had it; 40k was the only one missing it.
+app files carry only an ETag, so browsers apply **heuristic** freshness and serve
+a stale copy **without revalidating**. The app is buildless and `index.html` has
+no `?v=` stamp on its script tags, so this header is the only thing keeping
+clients current after a deploy. `/uploads/*` keeps a year-long immutable header
+(UUID filenames).
 
 **2. The `wb_session` cookie strip on *both* `reverse_proxy` blocks.**
 
@@ -118,17 +110,14 @@ header_up Cookie "(^|;\s*)wb_session=[^;]*" ""
 ```
 
 The shared-login cookie is scoped `Domain=.thewheeliebois.com`, so the browser
-attaches it to every sibling subdomain — including this one, which is **not** in
-the SSO group. Without the strip, a live one-year session token for em/kids/todo/
-meds/play/home/fuel arrives in this app's request headers. There are two proxy
-blocks here (`/api/events` and `/api/*`); miss either and the token still leaks.
-See `~/sites/CLAUDE.md` § Adding a new site.
+attaches it to every sibling subdomain, including this one, which is **not** in the
+SSO group. There are two proxy blocks (`/api/events` and `/api/*`); miss either and
+the token leaks into this app's request headers. See `~/sites/CLAUDE.md` § Adding a new site.
 
-The two things `caddy.example` **does** get right and are equally load-bearing:
-the `/uploads/*` `file_server` block (an older `40k.caddy` without it 404s every
-image) and the dedicated `/api/events` handler with `flush_interval -1` and no
-`encode`, without which the SSE live-update stream is buffered and never reaches
-the browser.
+**3. The `/uploads/*` `file_server` block** (Caddy serves photos off disk; without it every image 404s) and the dedicated
+`/api/events` handler with `flush_interval -1` and no `encode`, without which the SSE stream is buffered.
+
+**4.** Security headers (HSTS, `X-Content-Type-Options`) and `import switchedoff 40kresultstracker` (the monitor's off switch; see CLAUDE.md "Depended on by").
 
 ## Tests
 
@@ -183,13 +172,9 @@ The path is the **project root, not `app/`**, deliberately: that keeps uploads
 out of git and out of the SPA's `try_files` fallback, while Caddy can still read
 them through the existing read-only `/srv` mount.
 
-**Backups:** `uploads/` has its own leg of `~/sites/base/backup.sh` (since
-2026-08-16) — an incremental `rclone copy` to `b2:homewebhost/media/40kResultsTracker/uploads`,
+**Backups:** `uploads/` has its own leg of `~/sites/base/backup.sh` — an incremental `rclone copy` to `b2:homewebhost/media/40kResultsTracker/uploads`,
 verified each night with `rclone check --one-way`. It is **excluded** from the
-nightly config tarball, which is what used to carry it: that tarball is written
-in full every night, so 29MB of photos that never change were being re-uploaded
-365 times a year into a bucket whose current object versions are never expired.
-Excluding them took it from 32MB to 11MB.
+nightly config tarball (that tarball is re-uploaded in full every night; photos never change).
 
 It is `copy`, not `sync`, so nothing is ever deleted on the remote — the
 filenames are UUIDs, so each photo uploads exactly once and later runs transfer
@@ -256,10 +241,9 @@ Migrations included in this update path so far:
 - `player_detachments` table + backfill of one row per historical
   `game_players.detachment_name` — 11e allows several detachments per player
 - `game_images` table (+ `is_map` flag) — photo metadata; bytes on disk
-- ~~`deployment_maps.image_name` / `image_thumb_name`~~ — a terrain picture
-  shared by every game on a layout. **Dropped**: the shot is of the table one
-  game was played on, so it lives on `game_images.is_map` instead. Any files
-  under `UPLOAD_DIR/maps/` are left on disk, unreferenced
+- `deployment_maps.image_name` / `image_thumb_name` are dropped: the terrain shot
+  is of the table one game was played on, so it lives on `game_images.is_map`.
+  Any files under `UPLOAD_DIR/maps/` are left on disk, unreferenced
 - `seasons` table + `games.season_id` — Theatre-of-War seasons. A partial unique
   index enforces one active season; `seed.sql` creates "Season 1" only when the
   table is empty and back-fills every existing game onto it
@@ -284,7 +268,7 @@ All run automatically; no manual psql intervention needed.
 
 ## Adding new mission packs / cards / factions
 
-See [`CLAUDE.md`](./CLAUDE.md#how-to-add-things-recipes) — recipes cover
+See [`docs/RECIPES.md`](./docs/RECIPES.md) — recipes cover
 mission packs, secondary / challenger cards, factions (with war-map
 homes and colours), schema changes, new views, new endpoints.
 
@@ -293,15 +277,12 @@ homes and colours), schema changes, new views, new endpoints.
 ```
 40kResultsTracker/
 ├── README.md             user + dev landing page
-├── CLAUDE.md             auto-loaded Claude reference (also the
-│                         densest dev doc — architecture, API
-│                         surface, schema, recipes, invariants)
+├── CLAUDE.md             auto-loaded Claude orientation (short)
+├── docs/                 architecture, API, schema, recipes, decisions
 ├── DEPLOY.md             you are here
 ├── docker-compose.yml
-├── caddy.example
 ├── .env.example
 ├── scripts/
-│   ├── backup.sh         optional per-site pg_dump snapshot (see Backups)
 │   ├── test-unit.sh      unit suite in a container, no network/DB
 │   └── test-live.sh      integration suite vs the live API + real Postgres
 ├── api/                  Node + Express backend
@@ -417,78 +398,9 @@ The photos under `uploads/` ride a separate incremental mirror in the same job
 database copy restores; the photo mirror is instead re-verified every night by
 `rclone check`. Nothing per-site needs setting up for either.
 
-`scripts/backup.sh` in this repo is an **optional extra**, currently **not in
-cron** — a single-database snapshot for when you want a 40k-only dump before a
-risky migration. Each run gzip-pumps `pg_dump 40k_db` to
-`~/sites/backups/40k_db_<YYYY-MM-DD>.sql.gz` and prunes anything older than 30
-days. If you do want it on a schedule:
-
-```bash
-chmod +x ~/sites/sites/40kResultsTracker/scripts/backup.sh
-mkdir -p ~/sites/backups
-
-# NOT 03:15 — that is exactly when ~/sites/base/backup.sh runs.
-( crontab -l 2>/dev/null; echo "45 3 * * * bash ~/sites/sites/40kResultsTracker/scripts/backup.sh >> ~/sites/backups/40k.log 2>&1" ) | crontab -
-```
-
-**Known warts in `scripts/backup.sh`** (flagged by a security audit; the script
-is deliberately left as-is, so know what you're getting):
-
-- **This document used to suggest `15 3 * * *`**, which is the *same minute* as
-  `~/sites/base/backup.sh` — two concurrent `pg_dump`s against one Postgres every
-  night. Corrected above; check `crontab -l` if you installed it from an older
-  copy of this file.
-- **No `umask` / `chmod`.** `~/sites/base/backup.sh` sets `umask 077` and
-  `chmod 600`s its output; this one doesn't, so its dumps land `0664` in the same
-  shared `~/sites/backups` as the 0600 ones. A full-database dump is as sensitive
-  as the database.
-- **The host pruner never sees these files.** `~/sites/base/backup.sh` prunes
-  `pg_all_*.sql.gz` and `config_*.tar.gz` only. A `40k_db_*.sql.gz` is cleaned up
-  **only** by a later run of this script, so a one-off manual snapshot sits in
-  `~/sites/backups` forever.
-
-Tunable env vars (set inline before the script if needed):
-- `BACKUP_DIR` — where snapshots land (default `~/sites/backups`)
-- `RETAIN_DAYS` — keep this many days of snapshots (default 30)
-- `DB_NAME` — defaults to `40k_db`
-- `PG_CONTAINER` — name of the running Postgres container (default `postgres`)
-
-Manual one-off snapshot:
-
-```bash
-bash ~/sites/sites/40kResultsTracker/scripts/backup.sh
-```
-
-To restore into a fresh DB:
+To restore a single-database dump into a fresh DB (the host job dumps with `pg_dumpall`, so extract the `40k_db` section first):
 
 ```bash
 gunzip -c ~/sites/backups/40k_db_<date>.sql.gz \
   | docker exec -i postgres psql -U postgres -d 40k_db
 ```
-
-## Known limitations / future work
-
-- ~~Mobile UX is functional but desktop-first by request~~ — the live tracker
-  (`/play`) and the Stats page have both had full mobile passes; the rest of the
-  site is still desktop-first
-- No CSV/JSON export yet
-- ~~No photo uploads~~ — **added**: game photos, one of which can be tagged as
-  the terrain shot, stored on a bind-mounted volume and served by Caddy
-- ~~Game deletion not implemented~~ — **added**: admin-only hard delete
-  (`DELETE /admin/games/:id`). "Hide from stats" is still the normal move
-- ~~Faction matchup matrix / head-to-head have no UI~~ — **added**: matchup
-  heatmap and a head-to-head player picker on the Stats page
-- ~~No automated tests~~ — there are two suites now, see "Tests" above.
-  `scripts/test-unit.sh` covers the pure helpers (scoring, drafts, glicko2, whr,
-  ratings, game-filter) **and** the buildless frontend modules (game-rules,
-  army-list, nav-stack). `scripts/test-live.sh` covers the draft lifecycle,
-  draft permissions and deleted-items restore end-to-end against the live API and
-  real Postgres. Still verified by hand: SQL migrations against an empty
-  database, the war-map canvas, and every DOM-bearing view
-- `/games` reads are public, and so are the photo files under `/uploads/*`. Don't
-  put anything in a game note or a photo you wouldn't post publicly
-- Same display name across two registered users would cause `resolvePlayerIdentities`
-  to ambiguously link typed names to one of them — current users have unique names so
-  this hasn't been a problem yet
-- The war-map time slider re-fetches `/stats/warmap` per checkpoint and recomputes
-  the whole tessellation client-side, so scrubbing a long season is CPU-heavy

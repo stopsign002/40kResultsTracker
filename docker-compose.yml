@@ -6,7 +6,7 @@ services:
     env_file: .env
     environment:
       # Photo bytes live on this volume, NOT in Postgres. Caddy serves the same
-      # directory read-only at /uploads/* (see caddy.example).
+      # directory read-only at /uploads/* (see ~/sites/base/conf.d/40k.caddy).
       UPLOAD_DIR: /data/uploads
     volumes:
       - ./uploads:/data/uploads

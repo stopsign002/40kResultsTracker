@@ -6,7 +6,7 @@ Vanilla HTML/CSS/JS. **No build step**, no framework, no bundler. Caddy serves t
 
 | Path | What |
 |---|---|
-| `index.html` | Single page; script tags for every JS module + Chart.js CDN |
+| `index.html` | Single page; script tags for every JS module + vendored Chart.js (`app/vendor/`) |
 | `css/style.css` | Dark Warhammer theme matched to the `yetanotherarmybuilder` sister site (CSS variables: `--bg`, `--panel-bg`, `--accent`, `--font-display`, etc.) |
 | `js/` | Application code — see `js/README.md` |
 | `js/views/` | Per-route view modules — see `js/views/README.md` |
@@ -71,5 +71,5 @@ The Theatre of War uses its own deeper-black palette (`HUD_BG`, `HUD_CYAN`, `HUD
 
 - `js/README.md` for file roles
 - `js/views/README.md` for view conventions + recipes
-- Repo-root `CLAUDE.md` "Frontend architecture" for cross-cutting orientation
+- `docs/ARCHITECTURE.md` (Frontend architecture) for cross-cutting orientation
 - `index.html` itself for the script-tag inventory

@@ -183,4 +183,4 @@ Consequences worth holding in your head when writing SQL near it:
 docker exec -it postgres psql -U 40k_user -d 40k_db
 ```
 
-For schema dumps: `docker exec postgres pg_dump -U postgres -s 40k_db`. For full data dumps see `scripts/backup.sh`.
+For schema dumps: `docker exec postgres pg_dump -U postgres -s 40k_db`. For full data dumps see DEPLOY.md "Backups" (host job `~/sites/base/backup.sh`).
