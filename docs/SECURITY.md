@@ -36,13 +36,17 @@ Read before touching auth, parsing, uploads, mail or the Caddy vhost.
   (this site is not in the SSO group); see DEPLOY.md.
 - **Reads are public by design**, writes need a session, `/admin/*` and `/ratings/*` need admin.
   Do not try to LAN-gate with Caddy `remote_ip` (does not block WAN on this host).
+- **The session proves identity only.** `requireAuth` / `requireAdmin` (`lib/auth.js`)
+  re-read `role` and `is_active` from `users` on every gated request and write the
+  fresh role back to `req.session.role` (images.js and drafts.js check it directly),
+  so deactivating or demoting someone applies on their next request. `GET /auth/me`
+  also refuses an inactive user. `POST /auth/login` calls `session.regenerate()`
+  before setting the user, so a pre-login cookie never becomes an authenticated one
+  (session fixation). Pinned by `api/test/integration/session-auth.test.js`.
 - **Tests must not email real people**: `isFixtureActor()` in `lib/mail.js` (see `docs/TESTING.md`).
 
 ## Accepted gaps
 
-- `role` and `is_active` come from the 30-day session and are not re-checked per
-  request, so a deactivated or demoted user keeps access until the cookie expires
-  or they log out. No `session.regenerate()` on login. Tracked in GitHub issue #23.
 - `ADMIN_PASSWORD` stays in `.env` after bootstrap (ignored but readable).
 - Backups to B2 are unencrypted.
 - The global error handler returns `err.code` verbatim (a pg SQLSTATE leaks the class of failure, not the text).

@@ -21,6 +21,10 @@ router.post('/login', async (req, res) => {
   if (!u || !u.is_active) return res.status(401).json({ error: 'invalid credentials' });
   const ok = await verifyPassword(password, u.password_hash);
   if (!ok) return res.status(401).json({ error: 'invalid credentials' });
+  // New session id on every sign-in, so a cookie planted before login (session
+  // fixation) never becomes an authenticated one.
+  await new Promise((resolve, reject) =>
+    req.session.regenerate((err) => (err ? reject(err) : resolve())));
   req.session.userId = u.id;
   req.session.username = u.username;
   req.session.displayName = u.display_name;
@@ -41,10 +45,10 @@ router.get('/me', async (req, res) => {
   if (!req.session?.userId) return res.status(401).json({ error: 'unauthorized' });
   // Pull fresh fields (army_name) rather than relying on stale session
   const { rows } = await pool.query(
-    'SELECT id, username, display_name, role, army_name, prompt_round_photo FROM users WHERE id = $1',
+    'SELECT id, username, display_name, role, is_active, army_name, prompt_round_photo FROM users WHERE id = $1',
     [req.session.userId]
   );
-  if (!rows[0]) return res.status(401).json({ error: 'unauthorized' });
+  if (!rows[0] || !rows[0].is_active) return res.status(401).json({ error: 'unauthorized' });
   res.json({ ...publicUser(rows[0]), armies: await armiesForUser(pool, req.session.userId) });
 });
 

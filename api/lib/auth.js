@@ -32,13 +32,39 @@ export async function ensureBootstrapAdmin() {
   console.log(`Bootstrapped admin user "${username}".`);
 }
 
-export function requireAuth(req, res, next) {
+// The session only proves WHO signed in. Role and is_active are re-read from
+// `users` on every gated request, so deactivating or demoting someone applies
+// on their next request rather than when their 30-day cookie expires. The
+// fresh role is written back to req.session.role because route handlers
+// (images.js, drafts.js) check it directly.
+async function currentUser(req) {
+  const { rows } = await pool.query(
+    'SELECT role, is_active FROM users WHERE id = $1', [req.session.userId]);
+  const u = rows[0];
+  if (!u || !u.is_active) return null;
+  if (req.session.role !== u.role) req.session.role = u.role;
+  return u;
+}
+
+export async function requireAuth(req, res, next) {
   if (!req.session?.userId) return res.status(401).json({ error: 'unauthorized' });
+  try {
+    if (!(await currentUser(req))) return res.status(401).json({ error: 'unauthorized' });
+  } catch (err) {
+    return next(err);
+  }
   next();
 }
 
-export function requireAdmin(req, res, next) {
+export async function requireAdmin(req, res, next) {
   if (!req.session?.userId) return res.status(401).json({ error: 'unauthorized' });
-  if (req.session.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
+  let u;
+  try {
+    u = await currentUser(req);
+  } catch (err) {
+    return next(err);
+  }
+  if (!u) return res.status(401).json({ error: 'unauthorized' });
+  if (u.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
   next();
 }

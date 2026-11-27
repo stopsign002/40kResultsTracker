@@ -12,3 +12,4 @@ Format: "We do X. (Was Y until <date>; changed because Z.)" Add a line when a de
 - Nav labels are "New Game" (live tracker) and "Record Game" (after the fact). (Were "Live Game" / "New Game" until 2026-11-03; players kept starting a game in the after-the-fact form.)
 - Round-screen scores are "as of the end of that round" (2026-11-03).
 - Drafts are not games: no `is_draft` flag on `games`. See the invariants table in CLAUDE.md.
+- Role and active status are re-read from `users` on every gated request, and login regenerates the session id. (Were trusted from the 30-day session, with no regenerate, until 2026-11-27; a deactivated or demoted user kept access until the cookie expired. Issue #23.)
